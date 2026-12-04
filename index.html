@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mint Weather</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg1:#e6f5ea;--bg2:#c9ebd5;--card:#f4fbf6;--ink:#2f4a3a;--soft:#7a9a86;--mint:#a8dcba;--fn:#d4eedd;--sun:#fbe8a6;--shadow:#b4d8c1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{font-family:'Fredoka',system-ui,sans-serif;color:var(--ink);background:linear-gradient(160deg,var(--bg1),var(--bg2));display:flex;justify-content:center;padding:16px}
+.app{width:100%;max-width:400px;background:var(--card);border-radius:36px;padding:18px;box-shadow:0 20px 50px rgba(80,140,105,.25),inset 0 0 0 2px #fff;align-self:flex-start}
+h1{font-size:18px;margin:2px 6px 12px;font-weight:600}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;border:0;border-radius:999px;padding:12px 18px;font:inherit;font-size:16px;color:var(--ink);background:#fff;box-shadow:inset 0 2px 6px rgba(80,140,105,.15)}
+input:focus-visible,button:focus-visible{outline:3px solid #6fbf8a;outline-offset:2px}
+button{border:0;border-radius:999px;padding:12px 20px;font:inherit;font-weight:500;color:var(--ink);background:var(--mint);cursor:pointer;box-shadow:0 4px 0 var(--shadow)}
+button:active{transform:translateY(4px);box-shadow:none}
+.now{margin-top:16px;background:#fff;border-radius:28px;padding:22px;text-align:center;box-shadow:inset 0 2px 8px rgba(80,140,105,.12)}
+.city{font-size:20px;font-weight:600}
+.icon{font-size:72px;line-height:1.2}
+.temp{font-size:56px;font-weight:600;line-height:1}
+.cond{color:var(--soft);margin-top:4px}
+.stats{display:flex;gap:10px;margin-top:14px}
+.stat{flex:1;background:var(--fn);border-radius:18px;padding:10px;font-size:14px}
+.stat b{display:block;font-size:18px}
+.days{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px}
+.day{background:var(--fn);border-radius:999px;padding:12px 4px;text-align:center;font-size:13px}
+.day .e{font-size:24px;display:block;margin:4px 0}
+.msg{margin:16px 6px;color:var(--soft);text-align:center}
+.msg.err{color:#c06a78}
+</style>
+</head>
+<body>
+<main class="app">
+  <h1>mint weather</h1>
+  <form id="f">
+    <input id="q" type="text" placeholder="Search a city" aria-label="City name" autocomplete="off">
+    <button type="submit">Go</button>
+  </form>
+  <div id="out"><p class="msg">Type a city to see today's weather and the next 5 days.</p></div>
+</main>
+<script>
+const codes = {0:['☀️','Clear sky'],1:['🌤️','Mostly clear'],2:['⛅','Partly cloudy'],3:['☁️','Cloudy'],
+45:['🌫️','Foggy'],48:['🌫️','Foggy'],51:['🌦️','Light drizzle'],53:['🌦️','Drizzle'],55:['🌧️','Heavy drizzle'],
+61:['🌧️','Light rain'],63:['🌧️','Rain'],65:['🌧️','Heavy rain'],71:['🌨️','Light snow'],73:['🌨️','Snow'],75:['❄️','Heavy snow'],
+80:['🌦️','Showers'],81:['🌧️','Showers'],82:['⛈️','Heavy showers'],95:['⛈️','Thunderstorm'],96:['⛈️','Thunderstorm'],99:['⛈️','Thunderstorm']};
+const info = c => codes[c] || ['🌈','Mixed weather'];
+const out = document.getElementById('out');
+const q = document.getElementById('q');
+
+function show(html){ out.innerHTML = html; }
+function msg(t, err){ show('<p class="msg'+(err?' err':'')+'">'+t+'</p>'); }
+
+async function load(name){
+  msg('Looking up ' + name.replace(/</g,'') + '...');
+  try {
+    const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(name))).json();
+    if (!g.results || !g.results.length) return msg("Can't find that city. Check the spelling and try again.", true);
+    const p = g.results[0];
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
+      '&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5';
+    const w = await (await fetch(url)).json();
+    const c = w.current, [ic, tx] = info(c.weather_code);
+    let days = '';
+    w.daily.time.forEach((d,i) => {
+      const day = new Date(d + 'T12:00:00').toLocaleDateString('en', {weekday:'short'});
+      days += '<div class="day">' + day + '<span class="e">' + info(w.daily.weather_code[i])[0] + '</span>' +
+        Math.round(w.daily.temperature_2m_max[i]) + '° / ' + Math.round(w.daily.temperature_2m_min[i]) + '°</div>';
+    });
+    const label = p.name + (p.country ? ', ' + p.country : '');
+    show('<div class="now"><div class="city"></div><div class="icon">' + ic + '</div>' +
+      '<div class="temp">' + Math.round(c.temperature_2m) + '°C</div><div class="cond">' + tx + '</div>' +
+      '<div class="stats"><div class="stat">Humidity<b>' + c.relative_humidity_2m + '%</b></div>' +
+      '<div class="stat">Wind<b>' + Math.round(c.wind_speed_10m) + ' km/h</b></div></div></div>' +
+      '<div class="days">' + days + '</div>');
+    out.querySelector('.city').textContent = label;
+  } catch(e){
+    msg("Couldn't load the weather. Check your internet and try again.", true);
+  }
+}
+
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = q.value.trim();
+  if (v) load(v);
+});
+</script>
+</body>
+</html>
